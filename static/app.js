@@ -115,11 +115,25 @@
   }
 
   function parseApiError(res, data) {
-    const d = data?.detail;
-    if (typeof d === "string") return d;
-    if (Array.isArray(d))
-      return d.map((x) => (typeof x === "object" && x?.msg ? x.msg : JSON.stringify(x))).join("; ");
-    return data ?? res.statusText ?? "เกิดผิดพลาด";
+    if (data && typeof data === "object") {
+      const d = data.detail;
+      if (typeof d === "string") return d;
+      if (Array.isArray(d))
+        return d
+          .map((x) => (typeof x === "object" && x?.msg ? x.msg : JSON.stringify(x)))
+          .join("; ");
+      if (typeof d === "object" && d !== null && "msg" in d) return String(d.msg);
+    }
+    return (data && data.message) || res.statusText || `HTTP ${res.status}`;
+  }
+
+  function formatErr(e) {
+    if (e == null) return "เกิดข้อผิดพลาดไม่ระบุ";
+    if (typeof e === "string") return e;
+    const m = String(e.message || "").trim();
+    if (m && m !== "Error") return m;
+    if (e instanceof Error) return "เกิดข้อผิดพลาดจากเบราว์เซอร์ — เปิดแท็บ Network หรือดู log เซิร์ฟเวอร์";
+    return String(e);
   }
 
   async function apiDetect(blob) {
@@ -133,11 +147,13 @@
       body: fd,
     });
     const t1 = performance.now();
-    let data = null;
+    const raw = await res.text();
+    let data = {};
     try {
-      data = await res.json();
+      data = raw ? JSON.parse(raw) : {};
     } catch {
-      throw new Error(await res.text().catch(() => res.statusText));
+      if (!res.ok) throw new Error(raw.slice(0, 600) || res.statusText);
+      throw new Error(`เซิร์ฟเวอร์ตอบไม่ใช่ JSON: ${raw.slice(0, 240)}`);
     }
     if (!res.ok) throw new Error(parseApiError(res, data));
     return { data, ms: Math.round(t1 - t0) };
@@ -198,7 +214,13 @@
       mCount.textContent = String(data.boxes?.length ?? 0);
       setStatus(`พบ ${data.boxes?.length ?? 0} · ${ms} ms`);
     } catch (e) {
-      setStatus(String(e.message || e), true);
+      const msg = formatErr(e);
+      setStatus(msg, true);
+      hitList.innerHTML = "";
+      const li = document.createElement("li");
+      li.className = "muted err-line";
+      li.textContent = msg.length > 220 ? `${msg.slice(0, 220)}…` : msg;
+      hitList.appendChild(li);
     } finally {
       requestFlying = false;
       scheduleDetectTick();
@@ -244,6 +266,11 @@
       btnCam.textContent = "ปิดกล้อง";
       btnCam.classList.add("on");
       clearBoxes();
+      hitList.innerHTML = "";
+      const liWait = document.createElement("li");
+      liWait.className = "muted";
+      liWait.textContent = "รอผลจากเซิร์ฟเวอร์…";
+      hitList.appendChild(liWait);
       setStatus("กำลังรัน YOLO…");
       detectActive = true;
       scheduleDetectTick();

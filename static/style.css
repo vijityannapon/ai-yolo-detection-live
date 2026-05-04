@@ -392,6 +392,8 @@ button,
   font-size: 0.8325rem;
   color: var(--muted);
   margin-top: 0.55rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .status.err {
@@ -447,6 +449,12 @@ button,
   color: var(--muted);
   text-align: center;
   padding: 0.92rem !important;
+}
+
+.hits li.err-line {
+  color: #fca5a5;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .foot {
